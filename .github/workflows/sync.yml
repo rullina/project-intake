@@ -1,0 +1,42 @@
+name: Project intake
+run-name: ${{ inputs.inventory_only && 'Inventory check' || 'Daily intake' }}
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      inventory_only:
+        description: Check source access without using the project credential
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: daily-intake
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'rullina/project-intake' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test intake rules
+        run: python3 -m unittest -v
+      - name: Read the seven repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 sync.py inventory
+      - name: Reconcile Project intake
+        if: ${{ !inputs.inventory_only }}
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: python3 sync.py apply
